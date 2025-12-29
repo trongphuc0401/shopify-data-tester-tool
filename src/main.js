@@ -5,6 +5,7 @@ import { FileHandler } from './fileHandler';
 import { DataAnalyzer } from './analyzer';
 import { UIRenderer } from './renderer';
 import { ExportManager } from './export';
+import { exportToPDF } from './exportPDF';
 
 // Initialize the app
 const app = createApp();
@@ -54,6 +55,41 @@ document.getElementById('exportCSV').addEventListener('click', () => {
 
 document.getElementById('exportJSON').addEventListener('click', () => {
   exportManager.exportJSON(analysisResult);
+});
+
+document.getElementById('exportPDF').addEventListener('click', async () => {
+  if (!analysisResult) {
+    alert('Vui lòng phân tích dữ liệu trước khi xuất PDF!');
+    return;
+  }
+  
+  try {
+    // Show loading state
+    const btn = document.getElementById('exportPDF');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '⏳ Đang tạo PDF...';
+    btn.disabled = true;
+    
+    // Generate PDF
+    const filename = await exportToPDF(analysisResult);
+    
+    // Success notification
+    btn.innerHTML = '✅ Đã tải xuống!';
+    setTimeout(() => {
+      btn.innerHTML = originalText;
+      btn.disabled = false;
+    }, 2000);
+    
+    console.log(`PDF exported successfully: ${filename}`);
+  } catch (error) {
+    console.error('Error exporting PDF:', error);
+    alert('Có lỗi khi xuất PDF. Vui lòng thử lại!');
+    
+    // Reset button
+    const btn = document.getElementById('exportPDF');
+    btn.innerHTML = '📄 Tải báo cáo PDF';
+    btn.disabled = false;
+  }
 });
 
 // Tab switching

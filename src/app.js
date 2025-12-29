@@ -166,6 +166,7 @@ export function createApp() {
           <div class="issue-section" id="issueSection"></div>
           
           <div class="export-buttons">
+            <button class="btn btn-success" id="exportPDF">📄 Tải báo cáo PDF</button>
             <button class="btn btn-success" id="exportMarkdown">💾 Tải báo cáo Markdown</button>
             <button class="btn btn-success" id="exportCSV">📊 Tải báo cáo CSV</button>
             <button class="btn btn-success" id="exportJSON">📋 Tải báo cáo JSON</button>

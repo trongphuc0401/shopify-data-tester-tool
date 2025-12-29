@@ -103,16 +103,37 @@ netlify deploy --prod --dir=dist
 
 ## 📖 Sử dụng
 
-1. **Tải file gốc** (OriginalProductData.xlsx)
-2. **Tải file mới** (NewProductData.xlsx)  
-3. **Click "Phân tích dữ liệu"**
-4. **Xem kết quả** ở các tab:
+1. **Upload 2 files Excel**:
+   - `OriginalProductData.xlsx` - Dữ liệu gốc trước khi import
+   - `NewProductData.xlsx` - Dữ liệu sau khi import vào Shopify
+
+2. **Click "Phân tích dữ liệu"**
+
+3. **Xem kết quả** trong các tab:
    - So sánh tổng quan
+   - 🔴 Duplicates (CRITICAL - phải fix ngay!)
    - Products thiếu
    - Variants không khớp
+   - Dữ liệu trống
    - Products mới
    - Cột dữ liệu
-5. **Tải báo cáo** theo định dạng mong muốn
+   - ✅ Quality Checklist
+
+4. **🏷️ Metafield Analysis** (Tab riêng):
+   - Xem statistics về products theo status
+   - Kiểm tra metafield columns bị thiếu
+   - Click vào từng product để xem chi tiết:
+     - Variant nào thiếu metafield nào
+     - So sánh giá trị Original vs New
+     - Xem metafield column bị thiếu hoàn toàn
+
+5. **📄 Download PDF Report**:
+   - Click nút "📄 Tải báo cáo PDF"
+   - Nhận file PDF professional với tất cả thông tin
+   - Chia sẻ với team hoặc lưu trữ
+
+6. **Export báo cáo** (Markdown/CSV/JSON/PDF)
+ định dạng mong muốn
 
 ## 🎯 Các trường hợp sử dụng
 

@@ -260,9 +260,13 @@ export class DataAnalyzer {
     return status || 'Unknown';
   }
   
-  // Helper: Compare metafields for a specific product
+  // Helper: Compare metafields for a specific product (DETAILED VARIANT LEVEL)
   compareProductMetafields(originalVariants, newVariants, originalMetafieldCols, newMetafieldCols) {
     const issues = [];
+    const detailedComparison = {
+      summary: [],
+      variantDetails: []
+    };
     
     // Check each metafield column from original
     originalMetafieldCols.forEach(origCol => {
@@ -270,22 +274,53 @@ export class DataAnalyzer {
       const newCol = newMetafieldCols.find(nc => nc.name === origCol.name);
       
       if (!newCol) {
-        // Metafield column missing entirely
-        issues.push(origCol.name);
+        // Metafield column missing entirely in new data
+        issues.push({
+          metafield: origCol.name,
+          type: 'COLUMN_MISSING',
+          affectedVariants: originalVariants.length
+        });
       } else {
-        // Check if metafield has data in original but missing in new
-        const hasOriginalData = originalVariants.some(variant => {
-          const value = variant[origCol.index];
-          return value && value.toString().trim() !== '';
+        // Compare variant by variant
+        const variantIssues = [];
+        
+        originalVariants.forEach((origVariant, index) => {
+          const origValue = origVariant[origCol.index];
+          const hasOrigValue = origValue && origValue.toString().trim() !== '';
+          
+          // Find corresponding new variant (by index)
+          const newVariant = newVariants[index];
+          if (newVariant) {
+            const newValue = newVariant[newCol.index];
+            const hasNewValue = newValue && newValue.toString().trim() !== '';
+            
+            // Check if original has value but new doesn't
+            if (hasOrigValue && !hasNewValue) {
+              variantIssues.push({
+                variantIndex: index,
+                originalValue: origValue,
+                newValue: newValue || '',
+                metafield: origCol.name
+              });
+            }
+          } else if (hasOrigValue) {
+            // Variant missing entirely in new data
+            variantIssues.push({
+              variantIndex: index,
+              originalValue: origValue,
+              newValue: 'VARIANT_MISSING',
+              metafield: origCol.name
+            });
+          }
         });
         
-        const hasNewData = newVariants.some(variant => {
-          const value = variant[newCol.index];
-          return value && value.toString().trim() !== '';
-        });
-        
-        if (hasOriginalData && !hasNewData) {
-          issues.push(origCol.name);
+        if (variantIssues.length > 0) {
+          issues.push({
+            metafield: origCol.name,
+            type: 'DATA_MISSING',
+            affectedVariants: variantIssues.length,
+            details: variantIssues
+          });
         }
       }
     });

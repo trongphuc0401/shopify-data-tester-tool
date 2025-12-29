@@ -170,55 +170,181 @@ function displayProductList(tabId, products, isActive) {
         <table class="data-table">
           <thead>
             <tr>
-              <th>STT</th>
+              <th style="width: 40px;">STT</th>
               <th>Handle</th>
               <th>Title</th>
               <th>Vendor</th>
               <th>Status</th>
-              <th>Variants</th>
+              <th style="width: 80px;">Variants</th>
               <th>Metafield Issues</th>
+              <th style="width: 100px;">Chi tiết</th>
             </tr>
           </thead>
           <tbody>
-            ${products.map((p, i) => `
-              <tr>
-                <td>${i + 1}</td>
-                <td><code>${escapeHtml(p.handle)}</code></td>
-                <td>${escapeHtml(p.title)}</td>
-                <td>${escapeHtml(p.vendor)}</td>
-                <td>
-                  <span class="status-badge ${getStatusClass(p.status)}">
-                    ${p.status}
-                  </span>
-                </td>
-                <td>${p.variantCount}</td>
-                <td>
-                  ${p.metafieldIssues.length > 0 ? `
-                    <span style="color: var(--shopify-red); font-weight: 600;">
-                      ${p.metafieldIssues.length} thiếu
+            ${products.map((p, i) => {
+              const hasIssues = p.metafieldIssues && p.metafieldIssues.length > 0;
+              const rowId = `product-row-${tabId}-${i}`;
+              const detailId = `product-detail-${tabId}-${i}`;
+              
+              return `
+                <tr id="${rowId}">
+                  <td>${i + 1}</td>
+                  <td><code>${escapeHtml(p.handle)}</code></td>
+                  <td>${escapeHtml(p.title)}</td>
+                  <td>${escapeHtml(p.vendor)}</td>
+                  <td>
+                    <span class="status-badge ${getStatusClass(p.status)}">
+                      ${p.status}
                     </span>
-                    <details style="margin-top: 4px;">
-                      <summary style="cursor: pointer; font-size: 12px; color: var(--shopify-blue);">Xem chi tiết</summary>
-                      <div style="margin-top: 8px; font-size: 11px;">
-                        ${p.metafieldIssues.map(issue => `
-                          <div style="padding: 4px; background: #FFE0DC; margin: 2px 0; border-radius: 4px;">
-                            <code>${escapeHtml(issue)}</code>
-                          </div>
-                        `).join('')}
-                      </div>
-                    </details>
-                  ` : `
-                    <span style="color: var(--shopify-green);">✓ OK</span>
-                  `}
-                </td>
-              </tr>
-            `).join('')}
+                  </td>
+                  <td>${p.variantCount}</td>
+                  <td>
+                    ${hasIssues ? `
+                      <span style="color: var(--shopify-red); font-weight: 600;">
+                        ${getMetafieldIssueCount(p.metafieldIssues)} metafield${getMetafieldIssueCount(p.metafieldIssues) > 1 ? 's' : ''} thiếu
+                      </span>
+                    ` : `
+                      <span style="color: var(--shopify-green);">✓ OK</span>
+                    `}
+                  </td>
+                  <td>
+                    ${hasIssues ? `
+                      <button 
+                        class="detail-btn" 
+                        onclick="toggleProductDetail('${detailId}', '${rowId}')"
+                        style="padding: 6px 12px; background: var(--shopify-blue); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">
+                        🔍 Xem
+                      </button>
+                    ` : `
+                      <span style="color: var(--shopify-text-subdued); font-size: 12px;">-</span>
+                    `}
+                  </td>
+                </tr>
+                ${hasIssues ? `
+                  <tr id="${detailId}" class="product-detail-row" style="display: none;">
+                    <td colspan="8" style="background: #F9FAFB; padding: 20px;">
+                      ${renderProductMetafieldDetails(p)}
+                    </td>
+                  </tr>
+                ` : ''}
+              `;
+            }).join('')}
           </tbody>
         </table>
       `}
     </div>
   `;
 }
+
+function getMetafieldIssueCount(issues) {
+  if (!issues || issues.length === 0) return 0;
+  
+  // Count unique metafields with issues
+  const uniqueMetafields = new Set();
+  issues.forEach(issue => {
+    if (typeof issue === 'string') {
+      uniqueMetafields.add(issue);
+    } else if (issue.metafield) {
+      uniqueMetafields.add(issue.metafield);
+    }
+  });
+  
+  return uniqueMetafields.size;
+}
+
+function renderProductMetafieldDetails(product) {
+  const issues = product.metafieldIssues || [];
+  
+  if (issues.length === 0) {
+    return '<p>Không có metafield issues</p>';
+  }
+  
+  return `
+    <div style="background: white; border-radius: 8px; padding: 16px;">
+      <h4 style="margin: 0 0 16px 0; color: var(--shopify-text); display: flex; align-items: center; gap: 8px;">
+        <span>🔍</span>
+        <span>Chi Tiết Metafield Issues - ${escapeHtml(product.title)}</span>
+      </h4>
+      
+      ${issues.map((issue, idx) => {
+        // Handle both old format (string) and new format (object)
+        if (typeof issue === 'string') {
+          return `
+            <div style="margin-bottom: 16px; padding: 12px; background: #FFF4E6; border-left: 4px solid var(--shopify-orange); border-radius: 4px;">
+              <strong style="color: var(--shopify-text);">📋 Metafield: <code>${escapeHtml(issue)}</code></strong>
+              <p style="margin: 8px 0 0 0; font-size: 13px; color: var(--shopify-text-subdued);">Cột metafield này bị thiếu hoặc không có dữ liệu trong NewData</p>
+            </div>
+          `;
+        } else {
+          // New detailed format with variant information
+          const { metafield, type, affectedVariants, details } = issue;
+          
+          return `
+            <div style="margin-bottom: 20px; border: 1px solid #E3E3E3; border-radius: 8px; overflow: hidden;">
+              <div style="background: #FFE0DC; padding: 12px; border-bottom: 1px solid #E3E3E3;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <strong style="color: var(--shopify-red);">
+                    🏷️ Metafield: <code style="background: white; padding: 4px 8px; border-radius: 4px;">${escapeHtml(metafield)}</code>
+                  </strong>
+                  <span style="background: var(--shopify-red); color: white; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+                    ${type === 'COLUMN_MISSING' ? '🚫 CỘT BỊ THIẾU' : `⚠️ ${affectedVariants} variant${affectedVariants > 1 ? 's' : ''} bị thiếu`}
+                  </span>
+                </div>
+              </div>
+              
+              ${type === 'COLUMN_MISSING' ? `
+                <div style="padding: 12px; background: #FFF;">
+                  <p style="margin: 0; color: var(--shopify-text-subdued); font-size: 13px;">
+                    ❌ Cột metafield này HOÀN TOÀN BỊ THIẾU trong NewProductData. 
+                    Tất cả ${affectedVariants} variant${affectedVariants > 1 ? 's' : ''} đều bị ảnh hưởng.
+                  </p>
+                </div>
+              ` : details && details.length > 0 ? `
+                <div style="padding: 12px; background: #FFF;">
+                  <p style="margin: 0 0 12px 0; color: var(--shopify-text-subdued); font-size: 13px;">
+                    📊 So sánh từng variant (${details.length} variant${details.length > 1 ? 's' : ''} bị thiếu data):
+                  </p>
+                  
+                  <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                    <thead>
+                      <tr style="background: #F9FAFB;">
+                        <th style="padding: 8px; text-align: left; border: 1px solid #E3E3E3; width: 80px;">Variant #</th>
+                        <th style="padding: 8px; text-align: left; border: 1px solid #E3E3E3;">Original Value</th>
+                        <th style="padding: 8px; text-align: left; border: 1px solid #E3E3E3;">New Value</th>
+                        <th style="padding: 8px; text-align: center; border: 1px solid #E3E3E3; width: 100px;">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${details.map(detail => `
+                        <tr>
+                          <td style="padding: 8px; border: 1px solid #E3E3E3; font-weight: 600;">#${detail.variantIndex + 1}</td>
+                          <td style="padding: 8px; border: 1px solid #E3E3E3; background: #E8F5E9;">
+                            <code style="color: var(--shopify-green); font-weight: 600;">${escapeHtml(detail.originalValue || '')}</code>
+                          </td>
+                          <td style="padding: 8px; border: 1px solid #E3E3E3; background: ${detail.newValue === 'VARIANT_MISSING' ? '#FFEBEE' : '#FFF9C4'};">
+                            <code style="color: ${detail.newValue === 'VARIANT_MISSING' ? 'var(--shopify-red)' : 'var(--shopify-orange)'}; font-weight: 600;">
+                              ${detail.newValue === 'VARIANT_MISSING' ? '❌ VARIANT BỊ XÓA' : (detail.newValue || '(trống)')}
+                            </code>
+                          </td>
+                          <td style="padding: 8px; border: 1px solid #E3E3E3; text-align: center;">
+                            <span style="background: var(--shopify-red); color: white; padding: 2px 8px; border-radius: 8px; font-size: 11px;">
+                              THIẾU
+                            </span>
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+      }).join('')}
+    </div>
+  `;
+}
+
 
 function getEmptyMessage(tabId) {
   const messages = {
@@ -245,6 +371,25 @@ function escapeHtml(text) {
 
 // Initialize tab switching
 export function initializeMetafieldTabs() {
+  // Add toggle function to window for onclick handlers
+  window.toggleProductDetail = function(detailId, rowId) {
+    const detailRow = document.getElementById(detailId);
+    const mainRow = document.getElementById(rowId);
+    
+    if (detailRow) {
+      const isHidden = detailRow.style.display === 'none';
+      detailRow.style.display = isHidden ? 'table-row' : 'none';
+      
+      // Update button text
+      if (mainRow) {
+        const button = mainRow.querySelector('.detail-btn');
+        if (button) {
+          button.innerHTML = isHidden ? '🔼 Đóng' : '🔍 Xem';
+        }
+      }
+    }
+  };
+  
   document.addEventListener('click', (e) => {
     if (e.target.classList.contains('product-tab')) {
       const tabName = e.target.getAttribute('data-tab');
