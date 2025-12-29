@@ -1,4 +1,6 @@
 import { displayDuplicates, displayEmptyData, displayQualityChecklist } from './rendererExtensions.js';
+import { displayMetafieldAnalysis, initializeMetafieldTabs } from './rendererMetafields.js';
+
 
 export class UIRenderer {
   displayResults(result) {
@@ -10,8 +12,12 @@ export class UIRenderer {
     displayEmptyData(result);                // NEW
     this.displayNewProducts(result);
     this.displayColumnComparison(result);
+    displayMetafieldAnalysis(result);        // NEW: Metafield Analysis
     displayQualityChecklist(result);         // NEW
     this.displayIssues(result);
+    
+    // Initialize tabs after rendering
+    initializeMetafieldTabs();
   }
   
   displayStatistics(result) {

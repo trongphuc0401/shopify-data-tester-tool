@@ -13,7 +13,8 @@ export class DataAnalyzer {
       duplicateProducts: [],        // NEW
       duplicateSKUs: [],             // NEW
       emptyDataIssues: [],           // NEW
-      qualityChecklist: {}           // NEW
+      qualityChecklist: {},          // NEW
+      metafieldAnalysis: {}          // NEW: Metafield comparison
     };
     
     // Basic comparison
@@ -97,6 +98,14 @@ export class DataAnalyzer {
     result.missingColumns = [...originalCols].filter(col => !newCols.has(col));
     result.extraColumns = [...newCols].filter(col => !originalCols.has(col));
     
+    // NEW: Analyze metafields comparison
+    result.metafieldAnalysis = this.analyzeMetafields(
+      originalData, 
+      newData, 
+      originalProducts, 
+      newProducts
+    );
+    
     // NEW: Generate comprehensive quality checklist
     result.qualityChecklist = this.generateQualityChecklist(result, originalData, newData);
     
@@ -105,6 +114,185 @@ export class DataAnalyzer {
     
     return result;
   }
+
+  
+  // NEW: Comprehensive Metafield Analysis
+  analyzeMetafields(originalData, newData, originalProducts, newProducts) {
+    const originalHeaders = originalData[0] || [];
+    const newHeaders = newData[0] || [];
+    
+    // Find all metafield columns (columns containing 'metafield')
+    const originalMetafieldCols = this.getMetafieldColumns(originalHeaders);
+    const newMetafieldCols = this.getMetafieldColumns(newHeaders);
+    
+    // Analyze metafield columns
+    const missingMetafieldCols = originalMetafieldCols.filter(col => 
+      !newMetafieldCols.some(newCol => newCol.name === col.name)
+    );
+    const extraMetafieldCols = newMetafieldCols.filter(col => 
+      !originalMetafieldCols.some(origCol => origCol.name === col.name)
+    );
+    
+    // Get product status columns
+    const originalStatusIndex = this.findColumnIndex(originalHeaders, 'status');
+    const newStatusIndex = this.findColumnIndex(newHeaders, 'status');
+    const handleIndex = this.findColumnIndex(originalHeaders, 'handle');
+    const newHandleIndex = this.findColumnIndex(newHeaders, 'handle');
+    const titleIndex = this.findColumnIndex(originalHeaders, 'title');
+    const newTitleIndex = this.findColumnIndex(newHeaders, 'title');
+    
+    // Categorize products
+    const productCategories = {
+      active: [],           // Products that are active in new file
+      draft: [],            // Products that are draft in new file
+      missing: [],          // Products in original but NOT in new (THIẾU)
+      extra: []             // Products in new but NOT in original (DƯ)
+    };
+    
+    // Analyze each product from original
+    Object.keys(originalProducts).forEach(handle => {
+      const originalProduct = originalProducts[handle];
+      const newProduct = newProducts[handle];
+      
+      if (!newProduct) {
+        // Product missing in new file
+        productCategories.missing.push({
+          handle: handle,
+          title: originalProduct.title,
+          vendor: originalProduct.vendor,
+          status: this.getProductStatus(originalProduct.variants, originalStatusIndex),
+          variantCount: originalProduct.variants.length,
+          metafieldIssues: originalMetafieldCols.map(col => col.name) // All metafields missing
+        });
+      } else {
+        // Product exists, check status
+        const status = this.getProductStatus(newProduct.variants, newStatusIndex);
+        const metafieldIssues = this.compareProductMetafields(
+          originalProduct.variants,
+          newProduct.variants,
+          originalMetafieldCols,
+          newMetafieldCols
+        );
+        
+        const productInfo = {
+          handle: handle,
+          title: newProduct.title,
+          vendor: newProduct.vendor,
+          status: status,
+          variantCount: newProduct.variants.length,
+          metafieldIssues: metafieldIssues
+        };
+        
+        if (status.toLowerCase() === 'active') {
+          productCategories.active.push(productInfo);
+        } else if (status.toLowerCase() === 'draft') {
+          productCategories.draft.push(productInfo);
+        } else {
+          productCategories.active.push(productInfo); // Default to active if unknown
+        }
+      }
+    });
+    
+    // Find extra products (in new but not in original)
+    Object.keys(newProducts).forEach(handle => {
+      if (!originalProducts[handle]) {
+        const newProduct = newProducts[handle];
+        const status = this.getProductStatus(newProduct.variants, newStatusIndex);
+        
+        productCategories.extra.push({
+          handle: handle,
+          title: newProduct.title,
+          vendor: newProduct.vendor || 'N/A',
+          status: status,
+          variantCount: newProduct.variants.length,
+          metafieldIssues: [] // Extra products don't have metafield issues
+        });
+      }
+    });
+    
+    // Calculate statistics
+    const totalProductsWithMetafieldIssues = 
+      productCategories.active.filter(p => p.metafieldIssues.length > 0).length +
+      productCategories.draft.filter(p => p.metafieldIssues.length > 0).length +
+      productCategories.missing.length;
+    
+    return {
+      metafieldColumns: {
+        original: originalMetafieldCols,
+        new: newMetafieldCols,
+        missing: missingMetafieldCols,
+        extra: extraMetafieldCols
+      },
+      productCategories: productCategories,
+      statistics: {
+        totalActive: productCategories.active.length,
+        totalDraft: productCategories.draft.length,
+        totalMissing: productCategories.missing.length,
+        totalExtra: productCategories.extra.length,
+        totalProductsWithMetafieldIssues: totalProductsWithMetafieldIssues,
+        activeWithIssues: productCategories.active.filter(p => p.metafieldIssues.length > 0).length,
+        draftWithIssues: productCategories.draft.filter(p => p.metafieldIssues.length > 0).length
+      }
+    };
+  }
+  
+  // Helper: Get all metafield columns
+  getMetafieldColumns(headers) {
+    const metafieldCols = [];
+    headers.forEach((header, index) => {
+      if (header && header.toString().toLowerCase().includes('metafield')) {
+        metafieldCols.push({
+          name: header,
+          index: index
+        });
+      }
+    });
+    return metafieldCols;
+  }
+  
+  // Helper: Get product status from variants
+  getProductStatus(variants, statusIndex) {
+    if (statusIndex === -1 || !variants || variants.length === 0) {
+      return 'Unknown';
+    }
+    // Get status from first variant (usually the product row)
+    const status = variants[0][statusIndex];
+    return status || 'Unknown';
+  }
+  
+  // Helper: Compare metafields for a specific product
+  compareProductMetafields(originalVariants, newVariants, originalMetafieldCols, newMetafieldCols) {
+    const issues = [];
+    
+    // Check each metafield column from original
+    originalMetafieldCols.forEach(origCol => {
+      // Find corresponding column in new data
+      const newCol = newMetafieldCols.find(nc => nc.name === origCol.name);
+      
+      if (!newCol) {
+        // Metafield column missing entirely
+        issues.push(origCol.name);
+      } else {
+        // Check if metafield has data in original but missing in new
+        const hasOriginalData = originalVariants.some(variant => {
+          const value = variant[origCol.index];
+          return value && value.toString().trim() !== '';
+        });
+        
+        const hasNewData = newVariants.some(variant => {
+          const value = variant[newCol.index];
+          return value && value.toString().trim() !== '';
+        });
+        
+        if (hasOriginalData && !hasNewData) {
+          issues.push(origCol.name);
+        }
+      }
+    });
+    
+    return issues;
+  }
+
   
   // NEW: Find duplicate products
   findDuplicateProducts(rows, handleIndex, titleIndex, vendorIndex) {
@@ -407,6 +595,38 @@ export class DataAnalyzer {
         message: `Thêm ${result.extraColumns.length} cột mới`
       });
     }
+    
+    // NEW: Metafield analysis issues
+    if (result.metafieldAnalysis && result.metafieldAnalysis.metafieldColumns) {
+      const metaMissing = result.metafieldAnalysis.metafieldColumns.missing.length;
+      const metaExtra = result.metafieldAnalysis.metafieldColumns.extra.length;
+      const productsWithIssues = result.metafieldAnalysis.statistics.totalProductsWithMetafieldIssues;
+      
+      if (metaMissing > 0) {
+        result.issues.push({
+          type: 'error',
+          icon: '🏷️',
+          message: `THIẾU ${metaMissing} metafield columns trong NewProductData`
+        });
+      }
+      
+      if (productsWithIssues > 0) {
+        result.issues.push({
+          type: 'warning',
+          icon: '⚠️',
+          message: `${productsWithIssues} products có METAFIELD bị thiếu hoặc trống`
+        });
+      }
+      
+      if (metaExtra > 0) {
+        result.issues.push({
+          type: 'info',
+          icon: '🏷️',
+          message: `Thêm ${metaExtra} metafield columns mới`
+        });
+      }
+    }
+
     
     if (result.issues.length === 0) {
       result.issues.push({
